@@ -1,12 +1,35 @@
 return {
   {
     "nvim-telescope/telescope.nvim",
-    branch = "0.1.x",
+    version = "*", -- Updated from branch = "0.1.x" for Neovim 0.11+ compatibility
     dependencies = {
       "nvim-lua/plenary.nvim",
       {
         "nvim-telescope/telescope-fzf-native.nvim",
-        build = "cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release && cmake --install build --prefix build",
+        build = function(plugin)
+          local is_win = vim.fn.has("win32") == 1
+          local cmd
+
+          if vim.fn.executable("cmake") == 1 then
+            cmd = is_win
+                and
+                "cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release && cmake --install build --prefix build"
+                or "cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release"
+          elseif not is_win and vim.fn.executable("make") == 1 then
+            cmd = "make"
+          else
+            vim.notify(
+              "telescope-fzf-native: Install cmake (and a C compiler) then run :Lazy build telescope-fzf-native.nvim",
+              vim.log.levels.WARN
+            )
+            return
+          end
+
+          local obj = vim.system({ is_win and "cmd" or "sh", is_win and "/c" or "-c", cmd }, { cwd = plugin.dir }):wait()
+          if obj.code ~= 0 then
+            vim.notify("telescope-fzf-native build failed:\n" .. (obj.stderr or ""), vim.log.levels.ERROR)
+          end
+        end,
       },
     },
     config = function()
@@ -33,7 +56,8 @@ return {
         },
       })
 
-      telescope.load_extension("fzf")
+      -- Safely load fzf so Telescope still works even if cmake wasn't installed yet
+      pcall(telescope.load_extension, "fzf")
     end,
   },
 }
